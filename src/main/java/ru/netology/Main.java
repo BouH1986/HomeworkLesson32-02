@@ -1,0 +1,16 @@
+package ru.netology;
+
+import java.io.*;
+
+public class Main {
+    private static final int PORT = 9999;
+    private static final int POOL_SIZE = 64;
+    public static void main(String[] args) {
+        Server server = new Server(POOL_SIZE);
+        try {
+            server.listen(PORT);
+        } catch (IOException e) {
+            System.err.println("Server NOT started: " + e.getMessage());
+        }
+    }
+}
