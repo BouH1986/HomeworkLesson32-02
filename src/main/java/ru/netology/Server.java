@@ -9,7 +9,9 @@ import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -17,6 +19,7 @@ public class Server {
     private final List<String> validPaths = List.of("/index.html", "/spring.svg", "/spring.png", "/resources.html", "/styles.css", "/app.js", "/links.html", "/forms.html", "/classic.html", "/events.html", "/events.js");
     private ServerSocket serverSocket;
     private final ExecutorService pool;
+    private final ConcurrentHashMap<String, ConcurrentHashMap<String, Handler>> handlersMap = new ConcurrentHashMap<>();
 
     public Server(int poolSize) {
         this.pool = Executors.newFixedThreadPool(poolSize);
@@ -46,6 +49,8 @@ public class Server {
                 return;
             }
             final var parts = requestLine.split(" ");
+            //мой объект
+            Request request = new Request(parts[0], parts[1], parts[2]);
 
             if (parts.length != 3) {
                 // just close socket
@@ -68,23 +73,29 @@ public class Server {
             final var mimeType = Files.probeContentType(filePath);
 
             // special case for classic
-            if (path.equals("/classic.html")) {
-                final var template = Files.readString(filePath);
-                final var content = template.replace(
-                        "{time}",
-                        LocalDateTime.now().toString()
-                ).getBytes();
-                out.write((
-                        "HTTP/1.1 200 OK\r\n" +
-                                "Content-Type: " + mimeType + "\r\n" +
-                                "Content-Length: " + content.length + "\r\n" +
-                                "Connection: close\r\n" +
-                                "\r\n"
-                ).getBytes());
-                out.write(content);
-                out.flush();
-                return;
-            }
+//            if (path.equals("/classic.html")) {
+//                final var template = Files.readString(filePath);
+//                final var content2 = template.replace(
+//                        "{time}",
+//                        LocalDateTime.now().toString()
+//                );
+//                System.out.println(content2);
+//                final var content = template.replace(
+//                        "{time}",
+//                        LocalDateTime.now().toString()
+//                ).getBytes();
+//                out.write((
+//                        "HTTP/1.1 200 OK\r\n" +
+//                                "Content-Type: " + mimeType + "\r\n" +
+//                                "Content-Length: " + content.length + "\r\n" +
+//                                "Connection: close\r\n" +
+//                                "\r\n"
+//                ).getBytes());
+//                out.write(content);
+//                out.flush();
+//                return;
+//            }
+
 
             final var length = Files.size(filePath);
             out.write((
@@ -99,5 +110,17 @@ public class Server {
         } catch (IOException ex) {
             System.out.println(ex.getMessage());
         }
+    }
+
+    @FunctionalInterface
+    interface Handler {
+        void handle(Request request, BufferedOutputStream responseStream);
+    }
+
+    public void addHandler(String method, String path, Handler handler) {
+        if (!handlersMap.containsKey(method)) {
+            handlersMap.put(method, new ConcurrentHashMap<>());
+        }
+        handlersMap.get(method).put(path, handler);
     }
 }
