@@ -8,8 +8,6 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -44,20 +42,30 @@ public class Server {
             // read only request line for simplicity
             // must be in form GET /path HTTP/1.1
             final var requestLine = in.readLine();
+            System.out.println(requestLine);
             if (requestLine == null) {
                 //клиент закрыл соединение, не отправив запрос
                 return;
             }
             final var parts = requestLine.split(" ");
             //мой объект
-            Request request = new Request(parts[0], parts[1], parts[2]);
 
             if (parts.length != 3) {
                 // just close socket
                 return;
             }
+            //добавляем части в класс
+            Request request = new Request(parts[0], parts[1], parts[2]);
 
             final var path = parts[1];
+
+            //проверяем хендлер
+            Handler handler = getHandler(parts[0], path);
+            if (handler != null) {
+                handler.handle(request, out);
+                return;
+            }
+
             if (!validPaths.contains(path)) {
                 out.write((
                         "HTTP/1.1 404 Not Found\r\n" +
@@ -112,15 +120,18 @@ public class Server {
         }
     }
 
-    @FunctionalInterface
-    interface Handler {
-        void handle(Request request, BufferedOutputStream responseStream);
-    }
-
     public void addHandler(String method, String path, Handler handler) {
         if (!handlersMap.containsKey(method)) {
             handlersMap.put(method, new ConcurrentHashMap<>());
         }
         handlersMap.get(method).put(path, handler);
+    }
+
+    public Handler getHandler(String method, String path) {
+        if (handlersMap.get(method) != null) {
+            return handlersMap.get(method).get(path);
+        } else {
+            return null;
+        }
     }
 }
